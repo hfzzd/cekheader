@@ -5,7 +5,7 @@ import sys
 
 from . import __version__
 from .ambil import GagalAmbil, ambil_header
-from .periksa import periksa_semua, ringkasan
+from .periksa import hitung_skor, periksa_semua, ringkasan
 
 LABEL = {
     "baik": "BAIK",
@@ -29,6 +29,8 @@ def _tampil_hasil(url_akhir, status, hasil):
     print(f"Ringkasan: {hitung['baik']} baik, {hitung['lemah']} lemah, "
           f"{hitung['tidak-ada']} tidak ada "
           f"(dari {len(hasil)} header diperiksa)")
+    skor = hitung_skor(hasil)
+    print(f"Skor keamanan: {skor['skor']}/100 (Grade {skor['grade']})")
 
 
 def main(argv=None):

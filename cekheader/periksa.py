@@ -124,3 +124,45 @@ def ringkasan(hasil):
     for h in hasil:
         hitung[h["status"]] += 1
     return hitung
+
+
+# Bobot tiap header saat menghitung skor: HSTS & CSP berbobot 2x karena
+# paling berdampak (koneksi aman + cegah XSS); header lain berbobot 1x.
+BOBOT = {
+    "Strict-Transport-Security": 2,
+    "Content-Security-Policy": 2,
+    "X-Content-Type-Options": 1,
+    "X-Frame-Options": 1,
+    "Referrer-Policy": 1,
+    "Permissions-Policy": 1,
+}
+
+
+def hitung_skor(hasil):
+    """Hitung skor keamanan 0-100 + grade huruf dari hasil pemeriksaan.
+
+    baik = bobot penuh, lemah = setengah bobot, tidak-ada = 0.
+    Grade: A >= 90, B >= 75, C >= 60, D >= 40, E di bawah itu.
+    """
+    maks = sum(BOBOT.get(h["nama"], 1) for h in hasil)
+    if maks == 0:
+        return {"skor": 0, "grade": "E"}
+    peroleh = 0.0
+    for h in hasil:
+        bobot = BOBOT.get(h["nama"], 1)
+        if h["status"] == "baik":
+            peroleh += bobot
+        elif h["status"] == "lemah":
+            peroleh += bobot / 2
+    skor = round(100 * peroleh / maks)
+    if skor >= 90:
+        grade = "A"
+    elif skor >= 75:
+        grade = "B"
+    elif skor >= 60:
+        grade = "C"
+    elif skor >= 40:
+        grade = "D"
+    else:
+        grade = "E"
+    return {"skor": skor, "grade": grade}
