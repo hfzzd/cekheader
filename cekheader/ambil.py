@@ -36,6 +36,10 @@ def ambil_header(url, batas_waktu=10):
                 "url_akhir": jawaban.geturl(),
                 "status": jawaban.status,
                 "header": {k.lower(): v for k, v in jawaban.headers.items()},
+                # Daftar semua Set-Cookie (bisa banyak); dict header di atas
+                # hanya menyimpan satu nilai per nama, jadi cookie yang
+                # berulang akan hilang bila hanya memakai dict.
+                "set_cookie": jawaban.headers.get_all("Set-Cookie", []),
             }
     except urllib.error.HTTPError as e:
         # Situs menjawab dengan status error (404/500/dsb.) — headernya
@@ -44,6 +48,7 @@ def ambil_header(url, batas_waktu=10):
             "url_akhir": e.geturl(),
             "status": e.code,
             "header": {k.lower(): v for k, v in e.headers.items()},
+            "set_cookie": e.headers.get_all("Set-Cookie", []),
         }
     except (urllib.error.URLError, ssl.SSLError, TimeoutError,
             ValueError) as e:

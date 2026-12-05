@@ -5,6 +5,7 @@ import sys
 
 from . import __version__
 from .ambil import GagalAmbil, ambil_header
+from .cookie import periksa_cookie
 from .periksa import hitung_skor, periksa_semua, ringkasan
 
 LABEL = {
@@ -14,7 +15,7 @@ LABEL = {
 }
 
 
-def _tampil_hasil(url_akhir, status, hasil):
+def _tampil_hasil(url_akhir, status, hasil, hasil_cookie):
     print(f"Situs : {url_akhir}")
     print(f"Status: {status}")
     print()
@@ -24,11 +25,21 @@ def _tampil_hasil(url_akhir, status, hasil):
         print(f"[{label}] {h['nama']}")
         print(f"        Nilai : {nilai}")
         print(f"        Saran : {h['saran']}")
-    hitung = ringkasan(hasil)
+    print()
+    if hasil_cookie:
+        print("Cookie:")
+        for c in hasil_cookie:
+            label = LABEL[c["status"]]
+            print(f"[{label}] {c['nama']}")
+            print(f"        Nilai : {c['nilai']}")
+            print(f"        Saran : {c['saran']}")
+    else:
+        print("Cookie: tidak ada cookie")
+    hitung = ringkasan(hasil + hasil_cookie)
     print()
     print(f"Ringkasan: {hitung['baik']} baik, {hitung['lemah']} lemah, "
           f"{hitung['tidak-ada']} tidak ada "
-          f"(dari {len(hasil)} header diperiksa)")
+          f"(dari {len(hasil) + len(hasil_cookie)} pemeriksaan)")
     skor = hitung_skor(hasil)
     print(f"Skor keamanan: {skor['skor']}/100 (Grade {skor['grade']})")
 
@@ -62,9 +73,12 @@ def main(argv=None):
         return 2
 
     hasil = periksa_semua(jawaban["header"])
-    _tampil_hasil(jawaban["url_akhir"], jawaban["status"], hasil)
+    situs_https = jawaban["url_akhir"].lower().startswith("https://")
+    hasil_cookie = periksa_cookie(jawaban.get("set_cookie", []), situs_https)
+    _tampil_hasil(jawaban["url_akhir"], jawaban["status"], hasil,
+                  hasil_cookie)
 
-    hitung = ringkasan(hasil)
+    hitung = ringkasan(hasil + hasil_cookie)
     if hitung["tidak-ada"] or hitung["lemah"]:
         return 1
     return 0
