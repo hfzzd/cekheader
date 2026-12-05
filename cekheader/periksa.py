@@ -86,7 +86,13 @@ def _periksa_referrer(header):
         return _hasil("Referrer-Policy", None, "tidak-ada",
                       "Tambahkan: Referrer-Policy: "
                       "strict-origin-when-cross-origin")
-    if nilai.strip().lower() in aman:
+    # Nilai boleh lebih dari satu, dipisah koma (mis. github.com mengirim
+    # "origin-when-cross-origin, strict-origin-when-cross-origin").
+    # Per spesifikasi, bila ada beberapa nilai, browser memakai nilai
+    # terakhir yang dikenali — jadi nilai terakhir yang menentukan.
+    bagian = [b.strip().lower() for b in nilai.split(",") if b.strip()]
+    nilai_akhir = bagian[-1] if bagian else nilai.strip().lower()
+    if nilai_akhir in aman:
         return _hasil("Referrer-Policy", nilai, "baik",
                       "Sudah bagus: URL sensitif tidak bocor ke situs lain.")
     return _hasil("Referrer-Policy", nilai, "lemah",
