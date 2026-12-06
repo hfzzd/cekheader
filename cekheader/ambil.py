@@ -26,7 +26,7 @@ def ambil_header(url, batas_waktu=10):
     """
     url = normalisasi_url(url)
     permintaan = urllib.request.Request(url, method="GET", headers={
-        "User-Agent": "CekHeader/0.1.0 (pemindai header keamanan)",
+        "User-Agent": "CekHeader/0.2.0 (pemindai header keamanan)",
     })
     konteks = ssl.create_default_context()
     try:

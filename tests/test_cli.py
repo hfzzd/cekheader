@@ -76,7 +76,7 @@ class TestCLI(unittest.TestCase):
     def test_version(self):
         hasil = self._jalan("--version")
         self.assertEqual(hasil.returncode, 0)
-        self.assertEqual(hasil.stdout.strip(), "cekheader 0.1.0")
+        self.assertEqual(hasil.stdout.strip(), "cekheader 0.2.0")
 
     def test_tanpa_argumen_tampilkan_bantuan_exit_0(self):
         hasil = self._jalan()
