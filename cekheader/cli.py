@@ -111,6 +111,56 @@ def _tampil_json(pindai):
     }, ensure_ascii=False, indent=2))
 
 
+def _baca_berkas_url(jalur):
+    """Baca daftar URL dari berkas: satu URL per baris; baris kosong dan
+    baris yang diawali # dilewati. Melempar FileNotFoundError bila berkas
+    tidak ada, ValueError bila tidak ada URL yang bisa dipindai."""
+    with open(jalur, encoding="utf-8") as berkas:
+        url = []
+        for baris in berkas:
+            baris = baris.strip()
+            if not baris or baris.startswith("#"):
+                continue
+            url.append(baris)
+    if not url:
+        raise ValueError("Berkas tidak berisi URL yang bisa dipindai.")
+    return url
+
+
+def _pindai_banyak(url, batas_waktu, pakai_json):
+    """Pindai banyak URL berurutan; satu situs gagal tidak menghentikan
+    yang lain. Kembalikan kode keluar: 2 bila ada yang gagal diambil,
+    1 bila ada temuan tapi semua terambil, 0 bila semua baik."""
+    ada_gagal = False
+    ada_temuan = False
+    hasil_semua = []
+    for u in url:
+        try:
+            pindai = _pindai_satu(u, batas_waktu)
+        except GagalAmbil as e:
+            ada_gagal = True
+            hasil_semua.append({"url": u, "gagal": True, "alasan": str(e)})
+            if not pakai_json:
+                print(f"{u} — GAGAL: {e}")
+            continue
+        hasil_semua.append(pindai)
+        hitung = pindai["ringkasan"]
+        if hitung["lemah"] or hitung["tidak-ada"]:
+            ada_temuan = True
+        if not pakai_json:
+            print(f"{u} — skor {pindai['skor']}/100 "
+                  f"(Grade {pindai['grade']}) — "
+                  f"{hitung['baik']} baik, {hitung['lemah']} lemah, "
+                  f"{hitung['tidak-ada']} tidak ada")
+    if pakai_json:
+        print(json.dumps(hasil_semua, ensure_ascii=False, indent=2))
+    if ada_gagal:
+        return 2
+    if ada_temuan:
+        return 1
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="cekheader",
@@ -118,6 +168,9 @@ def main(argv=None):
     )
     parser.add_argument("url", nargs="?",
                         help="alamat situs, mis. https://contoh.id")
+    parser.add_argument("--dari-berkas", metavar="BERKAS",
+                        help="baca daftar URL dari berkas (satu URL "
+                        "per baris) lalu pindai semuanya")
     parser.add_argument("--batas-waktu", type=int, default=10,
                         help="batas waktu mengambil situs, dalam detik "
                         "(bawaan: 10)")
@@ -128,9 +181,30 @@ def main(argv=None):
                         version=f"cekheader {__version__}")
     args = parser.parse_args(argv)
 
+    if args.url and args.dari_berkas:
+        print("Pilih salah satu: alamat URL atau --dari-berkas, "
+              "tidak bisa dipakai bersamaan.", file=sys.stderr)
+        return 2
+
     if args.batas_waktu <= 0:
         print("Batas waktu harus lebih dari 0 detik.", file=sys.stderr)
         return 2
+
+    if args.dari_berkas:
+        try:
+            daftar = _baca_berkas_url(args.dari_berkas)
+        except FileNotFoundError:
+            print(f"Berkas tidak ditemukan: {args.dari_berkas}",
+                  file=sys.stderr)
+            return 2
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        except OSError as e:
+            print(f"Tidak bisa membaca berkas {args.dari_berkas}: {e}",
+                  file=sys.stderr)
+            return 2
+        return _pindai_banyak(daftar, args.batas_waktu, args.json)
 
     if not args.url:
         parser.print_help()
