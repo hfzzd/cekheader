@@ -8,6 +8,7 @@ from . import __version__
 from .ambil import GagalAmbil, ambil_header
 from .cookie import periksa_cookie
 from .periksa import hitung_skor, periksa_semua, ringkasan
+from .sertifikat import periksa_sertifikat
 
 LABEL = {
     "baik": "BAIK",
@@ -16,9 +17,51 @@ LABEL = {
 }
 
 
-def _tampil_hasil(url_akhir, status, hasil, hasil_cookie):
+def _pindai_satu(url, batas_waktu):
+    """Pindai satu situs: ambil header + periksa header, cookie, sertifikat.
+
+    Mengembalikan dict hasil pindai (siap tampil manusia/JSON).
+    Melempar GagalAmbil bila situs tidak bisa diambil.
+    """
+    jawaban = ambil_header(url, batas_waktu=batas_waktu)
+    hasil = periksa_semua(jawaban["header"])
+    situs_https = jawaban["url_akhir"].lower().startswith("https://")
+    hasil_cookie = periksa_cookie(jawaban.get("set_cookie", []), situs_https)
+    hasil_sertifikat = periksa_sertifikat(jawaban["url_akhir"],
+                                          batas_waktu=batas_waktu)
+    # Sertifikat ikut ringkasan (seperti cookie) hanya bila situs https;
+    # situs http tidak punya sertifikat, jadi tidak dihitung.
+    # Skor tetap dari 6 header saja.
+    semua = hasil + hasil_cookie
+    if situs_https:
+        semua.append(hasil_sertifikat)
+    hitung = ringkasan(semua)
+    skor = hitung_skor(hasil)
+    return {
+        "url": jawaban["url_akhir"],
+        "status": jawaban["status"],
+        "hasil": hasil,
+        "cookie": hasil_cookie,
+        "sertifikat": hasil_sertifikat,
+        "https": situs_https,
+        "ringkasan": {
+            "baik": hitung["baik"],
+            "lemah": hitung["lemah"],
+            "tidak-ada": hitung["tidak-ada"],
+            "total": len(semua),
+        },
+        "skor": skor["skor"],
+        "grade": skor["grade"],
+    }
+
+
+def _tampil_hasil(pindai):
+    url_akhir = pindai["url"]
+    hasil = pindai["hasil"]
+    hasil_cookie = pindai["cookie"]
+    sertifikat = pindai["sertifikat"]
     print(f"Situs : {url_akhir}")
-    print(f"Status: {status}")
+    print(f"Status: {pindai['status']}")
     print()
     for h in hasil:
         label = LABEL[h["status"]]
@@ -36,32 +79,35 @@ def _tampil_hasil(url_akhir, status, hasil, hasil_cookie):
             print(f"        Saran : {c['saran']}")
     else:
         print("Cookie: tidak ada cookie")
-    hitung = ringkasan(hasil + hasil_cookie)
+    print()
+    if pindai["https"]:
+        label = LABEL[sertifikat["status"]]
+        nilai = sertifikat["nilai"] if sertifikat["nilai"] else "-"
+        print("Sertifikat TLS:")
+        print(f"[{label}] {sertifikat['nama']}")
+        print(f"        Nilai : {nilai}")
+        print(f"        Saran : {sertifikat['saran']}")
+    else:
+        print("Sertifikat TLS: tidak berlaku — bukan HTTPS")
+    hitung = pindai["ringkasan"]
     print()
     print(f"Ringkasan: {hitung['baik']} baik, {hitung['lemah']} lemah, "
           f"{hitung['tidak-ada']} tidak ada "
-          f"(dari {len(hasil) + len(hasil_cookie)} pemeriksaan)")
-    skor = hitung_skor(hasil)
-    print(f"Skor keamanan: {skor['skor']}/100 (Grade {skor['grade']})")
+          f"(dari {hitung['total']} pemeriksaan)")
+    print(f"Skor keamanan: {pindai['skor']}/100 (Grade {pindai['grade']})")
 
 
-def _tampil_json(url_akhir, status, hasil, hasil_cookie):
+def _tampil_json(pindai):
     """Cetak satu objek JSON berisi seluruh hasil pemeriksaan."""
-    hitung = ringkasan(hasil + hasil_cookie)
-    skor = hitung_skor(hasil)
     print(json.dumps({
-        "url": url_akhir,
-        "status": status,
-        "hasil": hasil,
-        "cookie": hasil_cookie,
-        "ringkasan": {
-            "baik": hitung["baik"],
-            "lemah": hitung["lemah"],
-            "tidak-ada": hitung["tidak-ada"],
-            "total": len(hasil) + len(hasil_cookie),
-        },
-        "skor": skor["skor"],
-        "grade": skor["grade"],
+        "url": pindai["url"],
+        "status": pindai["status"],
+        "hasil": pindai["hasil"],
+        "cookie": pindai["cookie"],
+        "sertifikat": pindai["sertifikat"],
+        "ringkasan": pindai["ringkasan"],
+        "skor": pindai["skor"],
+        "grade": pindai["grade"],
     }, ensure_ascii=False, indent=2))
 
 
@@ -82,31 +128,26 @@ def main(argv=None):
                         version=f"cekheader {__version__}")
     args = parser.parse_args(argv)
 
-    if not args.url:
-        parser.print_help()
-        return 0
-
     if args.batas_waktu <= 0:
         print("Batas waktu harus lebih dari 0 detik.", file=sys.stderr)
         return 2
 
+    if not args.url:
+        parser.print_help()
+        return 0
+
     try:
-        jawaban = ambil_header(args.url, batas_waktu=args.batas_waktu)
+        pindai = _pindai_satu(args.url, args.batas_waktu)
     except GagalAmbil as e:
         print(str(e), file=sys.stderr)
         return 2
 
-    hasil = periksa_semua(jawaban["header"])
-    situs_https = jawaban["url_akhir"].lower().startswith("https://")
-    hasil_cookie = periksa_cookie(jawaban.get("set_cookie", []), situs_https)
     if args.json:
-        _tampil_json(jawaban["url_akhir"], jawaban["status"], hasil,
-                     hasil_cookie)
+        _tampil_json(pindai)
     else:
-        _tampil_hasil(jawaban["url_akhir"], jawaban["status"], hasil,
-                      hasil_cookie)
+        _tampil_hasil(pindai)
 
-    hitung = ringkasan(hasil + hasil_cookie)
+    hitung = pindai["ringkasan"]
     if hitung["tidak-ada"] or hitung["lemah"]:
         return 1
     return 0
