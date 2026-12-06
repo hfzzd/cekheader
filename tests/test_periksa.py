@@ -115,6 +115,26 @@ class TestHeaderLain(unittest.TestCase):
             {"referrer-policy": "unsafe-url"}),
             "Referrer-Policy"), "lemah")
 
+    def test_referrer_policy_multi_nilai_terakhir_aman_baik(self):
+        # github.com mengirim dua nilai; browser memakai nilai terakhir
+        # yang dikenali, jadi nilai terakhir yang menentukan.
+        self.assertEqual(_status(periksa_semua(
+            {"referrer-policy":
+             "origin-when-cross-origin, strict-origin-when-cross-origin"}),
+            "Referrer-Policy"), "baik")
+
+    def test_referrer_policy_multi_nilai_terakhir_tidak_aman_lemah(self):
+        self.assertEqual(_status(periksa_semua(
+            {"referrer-policy":
+             "strict-origin-when-cross-origin, unsafe-url"}),
+            "Referrer-Policy"), "lemah")
+
+    def test_referrer_policy_multi_nilai_spasi_dan_huruf_besar(self):
+        self.assertEqual(_status(periksa_semua(
+            {"referrer-policy":
+             "  Origin-WHEN-Cross-Origin , NO-REFERRER  "}),
+            "Referrer-Policy"), "baik")
+
     def test_permissions_policy_ada_saja_baik(self):
         self.assertEqual(_status(periksa_semua(
             {"permissions-policy": "camera=()"}),
